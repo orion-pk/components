@@ -21,6 +21,7 @@ export 'data_display/orion_pagination.dart';
 export 'feedback/orion_custom_loader.dart';
 export 'feedback/orion_confirm_modal.dart';
 export 'feedback/orion_alert_dialog.dart';
+export 'feedback/orion_dialog.dart';
 
 // Form & Inputs
 export 'form/orion_button.dart';
