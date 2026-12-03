@@ -28,6 +28,7 @@ void main() {
                   enablePagination: true,
                   showPagination: false,
                   controller: controller,
+                  maxVisibleRows: 1,
                 ),
               ),
               OrionPagination(
@@ -47,6 +48,19 @@ void main() {
     expect(find.text('one'), findsOneWidget);
     expect(find.text('three'), findsNothing);
     expect(find.text('Rows'), findsOneWidget);
+    final gridScrollViews = tester
+        .widgetList<SingleChildScrollView>(
+          find.descendant(
+            of: find.byType(OrionDataGrid<String>),
+            matching: find.byType(SingleChildScrollView),
+          ),
+        )
+        .toList();
+    expect(
+      gridScrollViews
+          .any((scrollView) => scrollView.scrollDirection == Axis.vertical),
+      isTrue,
+    );
 
     await tester.tap(find.widgetWithText(ElevatedButton, 'Next'));
     await tester.pumpAndSettle();
