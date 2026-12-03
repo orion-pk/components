@@ -70,7 +70,9 @@ class _OrionSearchBarState extends State<OrionSearchBar> {
   @override
   void didUpdateWidget(covariant OrionSearchBar oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_createdInternally && oldWidget.value != widget.value && _effectiveController.text != widget.value) {
+    if (_createdInternally &&
+        oldWidget.value != widget.value &&
+        _effectiveController.text != widget.value) {
       _effectiveController.text = widget.value;
     }
   }
@@ -103,7 +105,8 @@ class _OrionSearchBarState extends State<OrionSearchBar> {
       decoration: BoxDecoration(
         color: effectiveBg,
         borderRadius: effectiveRadius,
-        border: Border.all(color: effectiveBorderColor, width: effectiveBorderWidth),
+        border: Border.all(
+            color: effectiveBorderColor, width: effectiveBorderWidth),
       ),
       alignment: Alignment.center,
       child: Row(
@@ -131,6 +134,11 @@ class _OrionSearchBarState extends State<OrionSearchBar> {
                       color: OrionColors.textSubtle,
                     ),
                 border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                disabledBorder: InputBorder.none,
+                errorBorder: InputBorder.none,
+                focusedErrorBorder: InputBorder.none,
                 isDense: true,
                 contentPadding: const EdgeInsets.symmetric(vertical: 8),
               ),
@@ -138,7 +146,8 @@ class _OrionSearchBarState extends State<OrionSearchBar> {
           ),
           if (_effectiveController.text.isNotEmpty || widget.value.isNotEmpty)
             IconButton(
-              icon: const Icon(Icons.close, size: 16, color: OrionColors.textSubtle),
+              icon: const Icon(Icons.close,
+                  size: 16, color: OrionColors.textSubtle),
               padding: const EdgeInsets.symmetric(horizontal: 4),
               constraints: const BoxConstraints(),
               onPressed: () {
@@ -154,7 +163,9 @@ class _OrionSearchBarState extends State<OrionSearchBar> {
             Container(
               margin: const EdgeInsets.only(right: 6),
               decoration: BoxDecoration(
-                color: widget.filterActive ? OrionColors.primaryLight : Colors.transparent,
+                color: widget.filterActive
+                    ? OrionColors.primaryLight
+                    : Colors.transparent,
                 borderRadius: BorderRadius.circular(4),
                 border: widget.filterActive
                     ? Border.all(color: OrionColors.primaryBorder)
@@ -164,7 +175,9 @@ class _OrionSearchBarState extends State<OrionSearchBar> {
                 icon: Icon(
                   Icons.tune,
                   size: 16,
-                  color: widget.filterActive ? OrionColors.primary : OrionColors.textMuted,
+                  color: widget.filterActive
+                      ? OrionColors.primary
+                      : OrionColors.textMuted,
                 ),
                 padding: const EdgeInsets.all(4),
                 constraints: const BoxConstraints(),
