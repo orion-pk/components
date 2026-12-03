@@ -1,8 +1,42 @@
 import 'package:flutter/material.dart';
+
 import '../theme/orion_theme.dart';
 import 'orion_pagination.dart';
 
 enum OrionSortDirection { asc, desc }
+
+/// Controls the current page and page size of an [OrionDataGrid].
+///
+/// Pass the same controller to [OrionDataGrid] and an [OrionPagination] to
+/// place pagination controls outside the grid.
+class OrionDataGridController extends ChangeNotifier {
+  OrionDataGridController({int initialPage = 1, int initialPageSize = 10})
+    : _currentPage = initialPage < 1 ? 1 : initialPage,
+      _pageSize = initialPageSize < 1 ? 10 : initialPageSize;
+
+  int _currentPage;
+  int _pageSize;
+
+  int get currentPage => _currentPage;
+  int get pageSize => _pageSize;
+
+  void goToPage(int page) {
+    if (page < 1 || page == _currentPage) return;
+    _currentPage = page;
+    notifyListeners();
+  }
+
+  void setPageSize(int pageSize) {
+    if (pageSize < 1 || pageSize == _pageSize) return;
+    _pageSize = pageSize;
+    _currentPage = 1;
+    notifyListeners();
+  }
+
+  void _setCurrentPageSilently(int page) {
+    _currentPage = page;
+  }
+}
 
 class OrionDataColumn<T> {
   final String header;
@@ -72,6 +106,8 @@ class OrionDataGrid<T> extends StatefulWidget {
 
   // Pagination
   final bool enablePagination;
+  final bool showPagination;
+  final OrionDataGridController? controller;
   final int defaultPageSize;
   final List<int> pageSizeOptions;
 
@@ -107,6 +143,8 @@ class OrionDataGrid<T> extends StatefulWidget {
     this.sortIconActiveColor,
     this.sortIconInactiveColor,
     this.enablePagination = false,
+    this.showPagination = true,
+    this.controller,
     this.defaultPageSize = 10,
     this.pageSizeOptions = const [10, 20, 30, 50],
   });
@@ -125,14 +163,55 @@ class _OrionDataGridState<T> extends State<OrionDataGrid<T>> {
   void initState() {
     super.initState();
     _pageSize = widget.defaultPageSize;
+    widget.controller?.addListener(_handleControllerChanged);
     if (widget.initialSortField != null) {
-      final idx = widget.columns.indexWhere((c) => c.field == widget.initialSortField);
+      final idx = widget.columns.indexWhere(
+        (c) => c.field == widget.initialSortField,
+      );
       if (idx != -1) {
         _sortColIndex = idx;
         _sortDir = widget.initialSortAscending
             ? OrionSortDirection.asc
             : OrionSortDirection.desc;
       }
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant OrionDataGrid<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller?.removeListener(_handleControllerChanged);
+      widget.controller?.addListener(_handleControllerChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller?.removeListener(_handleControllerChanged);
+    super.dispose();
+  }
+
+  void _handleControllerChanged() {
+    if (mounted) setState(() {});
+  }
+
+  void _changePage(int page) {
+    if (widget.controller != null) {
+      widget.controller!.goToPage(page);
+    } else {
+      setState(() => _currentPage = page);
+    }
+  }
+
+  void _changePageSize(int pageSize) {
+    if (widget.controller != null) {
+      widget.controller!.setPageSize(pageSize);
+    } else {
+      setState(() {
+        _pageSize = pageSize;
+        _currentPage = 1;
+      });
     }
   }
 
@@ -185,16 +264,26 @@ class _OrionDataGridState<T> extends State<OrionDataGrid<T>> {
   @override
   Widget build(BuildContext context) {
     final sortedData = _getSortedData();
-    final totalPages =
-        sortedData.isEmpty ? 1 : (sortedData.length / _pageSize).ceil();
-    if (_currentPage > totalPages) _currentPage = totalPages;
-    if (_currentPage < 1) _currentPage = 1;
+    final controller = widget.controller;
+    final pageSize = controller?.pageSize ?? _pageSize;
+    final currentPage = controller?.currentPage ?? _currentPage;
+    final totalPages = sortedData.isEmpty
+        ? 1
+        : (sortedData.length / pageSize).ceil();
+    final effectivePage = currentPage.clamp(1, totalPages).toInt();
+    if (effectivePage != currentPage) {
+      if (controller != null) {
+        controller._setCurrentPageSilently(effectivePage);
+      } else {
+        _currentPage = effectivePage;
+      }
+    }
 
     final displayData = widget.enablePagination
         ? sortedData
-            .skip((_currentPage - 1) * _pageSize)
-            .take(_pageSize)
-            .toList()
+              .skip((effectivePage - 1) * pageSize)
+              .take(pageSize)
+              .toList()
         : sortedData;
 
     final effectiveBg = widget.backgroundColor ?? OrionColors.bgSurface;
@@ -203,7 +292,8 @@ class _OrionDataGridState<T> extends State<OrionDataGrid<T>> {
     final effectiveBorderColor = widget.borderColor ?? OrionColors.borderColor;
     final effectiveBorderWidth = widget.borderWidth ?? 1.2;
     final effectiveRadius = widget.borderRadius ?? OrionRadius.md;
-    final effectiveHeaderTextStyle = widget.headerTextStyle ??
+    final effectiveHeaderTextStyle =
+        widget.headerTextStyle ??
         const TextStyle(
           fontWeight: FontWeight.w700,
           fontSize: 13,
@@ -214,9 +304,13 @@ class _OrionDataGridState<T> extends State<OrionDataGrid<T>> {
     final effectiveInactiveSortColor =
         widget.sortIconInactiveColor ?? OrionColors.textSubtle;
     final effectiveColDividerColor =
-        widget.columnDividerColor ?? widget.borderColor ?? OrionColors.borderColor;
+        widget.columnDividerColor ??
+        widget.borderColor ??
+        OrionColors.borderColor;
     final effectiveHorizDividerColor =
-        widget.horizontalDividerColor ?? widget.borderColor ?? OrionColors.borderColor;
+        widget.horizontalDividerColor ??
+        widget.borderColor ??
+        OrionColors.borderColor;
     final effectiveDividerThickness = widget.dividerThickness ?? 1.0;
     final effectiveRowMinHeight =
         widget.rowMinHeight ?? widget.dataRowMinHeight ?? 48.0;
@@ -273,13 +367,15 @@ class _OrionDataGridState<T> extends State<OrionDataGrid<T>> {
                             final isSorted = _sortColIndex == idx;
 
                             final headerContent = InkWell(
-                              onTap: col.sortable ? () => _handleSort(idx) : null,
+                              onTap: col.sortable
+                                  ? () => _handleSort(idx)
+                                  : null,
                               child: Row(
                                 mainAxisAlignment: col.align == TextAlign.right
                                     ? MainAxisAlignment.end
                                     : (col.align == TextAlign.center
-                                        ? MainAxisAlignment.center
-                                        : MainAxisAlignment.start),
+                                          ? MainAxisAlignment.center
+                                          : MainAxisAlignment.start),
                                 children: [
                                   Flexible(
                                     child: Text(
@@ -293,8 +389,8 @@ class _OrionDataGridState<T> extends State<OrionDataGrid<T>> {
                                     Icon(
                                       isSorted
                                           ? (_sortDir == OrionSortDirection.asc
-                                              ? Icons.arrow_upward
-                                              : Icons.arrow_downward)
+                                                ? Icons.arrow_upward
+                                                : Icons.arrow_downward)
                                           : Icons.unfold_more,
                                       size: 14,
                                       color: isSorted
@@ -326,7 +422,10 @@ class _OrionDataGridState<T> extends State<OrionDataGrid<T>> {
                             );
 
                             if (col.width != null) {
-                              return SizedBox(width: col.width, child: cellChild);
+                              return SizedBox(
+                                width: col.width,
+                                child: cellChild,
+                              );
                             }
                             return Expanded(
                               flex: col.flex ?? 1,
@@ -379,14 +478,16 @@ class _OrionDataGridState<T> extends State<OrionDataGrid<T>> {
                             backgroundColor: isEven
                                 ? (widget.dataRowColor ?? Colors.white)
                                 : (widget.dataRowEvenColor ??
-                                    widget.dataRowColor ??
-                                    const Color(0xFFFAFAFB)),
-                            hoverColor: widget.hoverColor ?? const Color(0xFFF1F7F9),
+                                      widget.dataRowColor ??
+                                      const Color(0xFFFAFAFB)),
+                            hoverColor:
+                                widget.hoverColor ?? const Color(0xFFF1F7F9),
                             onTap: widget.onRowTap != null
                                 ? () => widget.onRowTap!(item)
                                 : null,
                             showColumnDividers: widget.showColumnDividers,
-                            showHorizontalDividers: widget.showHorizontalDividers,
+                            showHorizontalDividers:
+                                widget.showHorizontalDividers,
                             columnDividerColor: effectiveColDividerColor,
                             horizontalDividerColor: effectiveHorizDividerColor,
                             dividerThickness: effectiveDividerThickness,
@@ -398,7 +499,9 @@ class _OrionDataGridState<T> extends State<OrionDataGrid<T>> {
               );
             },
           ),
-          if (widget.enablePagination && sortedData.isNotEmpty)
+          if (widget.enablePagination &&
+              widget.showPagination &&
+              sortedData.isNotEmpty)
             Container(
               decoration: BoxDecoration(
                 color: effectiveBg,
@@ -413,16 +516,12 @@ class _OrionDataGridState<T> extends State<OrionDataGrid<T>> {
               ),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               child: OrionPagination(
-                currentPage: _currentPage,
-                pageSize: _pageSize,
+                currentPage: effectivePage,
+                pageSize: pageSize,
                 totalItems: sortedData.length,
                 pageSizeOptions: widget.pageSizeOptions,
-                onPageChange: (newPage) =>
-                    setState(() => _currentPage = newPage),
-                onPageSizeChange: (newSize) => setState(() {
-                  _pageSize = newSize;
-                  _currentPage = 1;
-                }),
+                onPageChange: _changePage,
+                onPageSizeChange: _changePageSize,
               ),
             ),
         ],
@@ -548,10 +647,7 @@ class _OrionDataGridRowState<T> extends State<_OrionDataGridRow<T>> {
                 if (col.width != null) {
                   return SizedBox(width: col.width, child: cellWidget);
                 }
-                return Expanded(
-                  flex: col.flex ?? 1,
-                  child: cellWidget,
-                );
+                return Expanded(flex: col.flex ?? 1, child: cellWidget);
               }).toList(),
             ),
           ),
